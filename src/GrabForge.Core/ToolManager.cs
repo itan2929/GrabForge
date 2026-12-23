@@ -1,17 +1,20 @@
 using System.IO.Compression;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GrabForge.Core;
 
-public sealed record ToolDefinition(string Id, string Repository, string AssetName, string[] Executables, string LicenseUrl);
+public sealed record ToolDefinition(string Id, string Repository, string AssetName, string[] Executables, string LicenseUrl, Regex? AlternateAssetName = null);
+public sealed record ToolRelease(string Version, Uri DownloadUrl, string Sha256);
 public sealed record ToolInstallation(string Version, string Sha256, DateTimeOffset InstalledAt, string Source, string? ExecutableVersion = null);
 public sealed class ToolManager(PortableStore store, HttpClient http)
 {
     public static readonly ToolDefinition[] Definitions = [
         new("yt-dlp", "yt-dlp/yt-dlp", "yt-dlp.exe", ["yt-dlp.exe"], "https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE"),
-        new("ffmpeg", "BtbN/FFmpeg-Builds", "ffmpeg-master-latest-win64-gpl.zip", ["ffmpeg.exe", "ffprobe.exe"], "https://github.com/BtbN/FFmpeg-Builds"),
+        new("ffmpeg", "FFmpeg-Builds/FFmpeg-Builds", "ffmpeg-master-latest-win64-gpl.zip", ["ffmpeg.exe", "ffprobe.exe"],
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
+            new Regex(@"\Affmpeg-N-[0-9]+-g[0-9a-f]+-win64-gpl\.zip\z", RegexOptions.CultureInvariant)),
         new("deno", "denoland/deno", "deno-x86_64-pc-windows-msvc.zip", ["deno.exe"], "https://github.com/denoland/deno/blob/main/LICENSE.md")
     ];
     private readonly SemaphoreSlim mutation = new(1);
@@ -34,10 +37,33 @@ public sealed class ToolManager(PortableStore store, HttpClient http)
         var manifest = Path.Combine(store.Tools, id, "installation.json");
         return File.Exists(manifest) ? JsonSerializer.Deserialize<ToolInstallation>(File.ReadAllText(manifest), Json.Options) : null;
     }
-    public async Task<JsonElement> LatestAsync(ToolDefinition tool, CancellationToken ct = default)
+    public async Task<ToolRelease> LatestAsync(ToolDefinition tool, CancellationToken ct = default)
     {
         using var response = await http.GetAsync($"https://api.github.com/repos/{tool.Repository}/releases/latest", ct);
-        response.EnsureSuccessStatusCode(); using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)); return json.RootElement.Clone();
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"{tool.Id}: 配布情報を取得できませんでした (HTTP {(int)response.StatusCode})。", null, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var release = json.RootElement;
+        var version = release.GetProperty("tag_name").GetString() ?? "unknown";
+        var assets = release.GetProperty("assets").EnumerateArray().ToArray();
+        var candidates = assets.Where(a => a.GetProperty("name").GetString() == tool.AssetName).ToArray();
+        if (candidates.Length == 0 && tool.AlternateAssetName is { } alternate)
+            candidates = assets.Where(a => a.GetProperty("name").GetString() is { } name && alternate.IsMatch(name)).ToArray();
+        if (candidates.Length == 0)
+            throw new IOException($"{tool.Id} {version}: 対応する Windows x64 配布ファイルがありません。");
+        if (candidates.Length > 1)
+            throw new IOException($"{tool.Id} {version}: 対応する配布ファイルが複数あり、特定できません。");
+
+        var asset = candidates[0];
+        var digest = asset.TryGetProperty("digest", out var hash) ? hash.GetString() : null;
+        if (digest is null || !digest.StartsWith("sha256:", StringComparison.Ordinal) || !IsSha256(digest[7..]))
+            throw new IOException($"{tool.Id} {version}: 配布ファイルの SHA-256 を取得できません。");
+        var url = asset.GetProperty("browser_download_url").GetString();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            throw new IOException($"{tool.Id} {version}: 配布ファイルの HTTPS URL が不正です。");
+
+        return new ToolRelease(version, uri, digest[7..]);
     }
     public async Task InstallAsync(ToolDefinition tool, Action<string> progress, CancellationToken ct = default)
     {
@@ -46,19 +72,18 @@ public sealed class ToolManager(PortableStore store, HttpClient http)
         try
         {
             Directory.CreateDirectory(staging); var release = await LatestAsync(tool, ct);
-            var asset = release.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("name").GetString() == tool.AssetName);
-            var url = asset.GetProperty("browser_download_url").GetString()!;
-            var digest = asset.TryGetProperty("digest", out var hash) ? hash.GetString() : null;
-            if (digest is null || !digest.StartsWith("sha256:") || !IsSha256(digest[7..])) throw new IOException("配布元のSHA-256を取得できません。検証なしのインストールは行いません。");
             progress($"{tool.Id}: ダウンロード中…"); var archive = Path.Combine(staging, tool.AssetName);
-            await DownloadVerifiedAsync(http, new Uri(url), archive, digest[7..], progress, ct);
+            await DownloadVerifiedAsync(http, release.DownloadUrl, archive, release.Sha256, progress, ct);
             var content = Path.Combine(staging, "content"); Directory.CreateDirectory(content);
             if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 using var zip = ZipFile.OpenRead(archive);
                 foreach (var name in tool.Executables)
                 {
-                    var entry = zip.Entries.Single(e => Path.GetFileName(e.FullName).Equals(name, StringComparison.OrdinalIgnoreCase));
+                    var entries = zip.Entries.Where(e => Path.GetFileName(e.FullName).Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (entries.Length != 1)
+                        throw new InvalidDataException($"{tool.Id} {release.Version}: ZIP 内の {name} を特定できません。");
+                    var entry = entries[0];
                     await using var source = entry.Open(); await using var target = File.Create(Path.Combine(content, name)); await source.CopyToAsync(target, ct);
                 }
                 foreach (var entry in zip.Entries.Where(e => e.Length > 0 && (e.FullName.Contains("LICENSE", StringComparison.OrdinalIgnoreCase) || e.FullName.Contains("COPYING", StringComparison.OrdinalIgnoreCase))))
@@ -74,15 +99,15 @@ public sealed class ToolManager(PortableStore store, HttpClient http)
                 var probe = await new ToolProcess().RunAsync(Path.Combine(content, name), args, cancellationToken: check.Token);
                 ToolProcess.RequireSuccess(probe); executableVersion ??= probe.Output.Split('\n')[0].Trim();
             }
-            await File.WriteAllTextAsync(Path.Combine(content, "SOURCE.txt"), $"Source: {url}\nLicense: {tool.LicenseUrl}\nSHA-256: {digest[7..]}\n", ct);
-            var version = release.GetProperty("tag_name").GetString() ?? "unknown";
-            await File.WriteAllTextAsync(Path.Combine(content, "installation.json"), JsonSerializer.Serialize(new ToolInstallation(version, digest[7..], DateTimeOffset.UtcNow, url, executableVersion), Json.Options), ct);
+            await File.WriteAllTextAsync(Path.Combine(content, "SOURCE.txt"), $"Source: {release.DownloadUrl}\nLicense: {tool.LicenseUrl}\nSHA-256: {release.Sha256}\n", ct);
+            var installation = new ToolInstallation(release.Version, release.Sha256, DateTimeOffset.UtcNow, release.DownloadUrl.AbsoluteUri, executableVersion);
+            await File.WriteAllTextAsync(Path.Combine(content, "installation.json"), JsonSerializer.Serialize(installation, Json.Options), ct);
             ct.ThrowIfCancellationRequested(); var current = Path.Combine(store.Tools, tool.Id); var backup = current + ".previous";
             if (Directory.Exists(backup)) await WindowsFileOperations.RetryAsync(() => Directory.Delete(backup, true), ct);
             if (Directory.Exists(current)) await WindowsFileOperations.RetryAsync(() => Directory.Move(current, backup), ct);
             try { await WindowsFileOperations.RetryAsync(() => Directory.Move(content, current), ct); }
             catch { if (Directory.Exists(backup) && !Directory.Exists(current)) await WindowsFileOperations.RetryAsync(() => Directory.Move(backup, current)); throw; }
-            progress($"{tool.Id}: {version} を準備しました。");
+            progress($"{tool.Id}: {release.Version} を準備しました。");
         }
         finally
         {

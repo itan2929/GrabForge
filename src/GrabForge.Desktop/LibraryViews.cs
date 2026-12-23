@@ -125,9 +125,8 @@ public partial class MainWindow
             foreach (var tool in ToolManager.Definitions)
             {
                 var release = await vm.Tools.LatestAsync(tool, ct); var installed = vm.Tools.Installed(tool.Id);
-                var asset = release.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("name").GetString() == tool.AssetName);
-                var digest = asset.TryGetProperty("digest", out var hash) ? hash.GetString() : null;
-                var state = installed is null ? "未導入" : digest == "sha256:" + installed.Sha256 ? "最新" : "更新あり";
+                var state = installed is null ? "未導入" :
+                    string.Equals(release.Sha256, installed.Sha256, StringComparison.OrdinalIgnoreCase) ? "最新" : "更新あり";
                 lines.Add($"{tool.Id} · {state}");
             }
             toolStatus.Text = string.Join('\n', lines);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 — 2026-12-23
+
+- Fix tool setup and update checks when FFmpeg uses a build-numbered Windows x64 archive.
+- Report the tool and release when a compatible asset is missing, ambiguous, or lacks a valid checksum.
+
 ## 0.3.2 — 2026-11-13
 
 - Put runtime libraries, updater, help and licenses inside `app/`, keeping `GrabForge.exe` as the only root file after startup.

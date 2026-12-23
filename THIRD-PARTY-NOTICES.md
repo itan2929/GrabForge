@@ -16,7 +16,7 @@ Design workflow: [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsk
 Tools are stored separately in `tools/` and are not included in the application ZIP.
 
 - yt-dlp official Windows executable: https://github.com/yt-dlp/yt-dlp — consult the upstream LICENSE and bundled third-party notices for the executable distribution (not only source license).
-- FFmpeg GPL Windows build by BtbN: https://github.com/BtbN/FFmpeg-Builds and https://ffmpeg.org/legal.html — selected archive is a GPL build with upstream third-party dependencies. Source/build instructions are available upstream.
+- FFmpeg GPL Windows build: https://github.com/FFmpeg-Builds/FFmpeg-Builds and https://ffmpeg.org/legal.html — the selected static build includes upstream third-party dependencies. Source and build instructions are available upstream.
 - Deno: https://github.com/denoland/deno — MIT and bundled third-party notices.
 
 Each installed tool directory records the exact asset URL, SHA-256 and license/source URL in `SOURCE.txt` and installation metadata. Licenses present in downloaded archives are retained.
