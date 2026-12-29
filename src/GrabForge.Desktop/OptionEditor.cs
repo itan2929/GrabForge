@@ -42,7 +42,7 @@ internal static class OptionEditor
                 text.TextChanged += (_, _) => changed?.Invoke(); editor = text;
             }
             editor.Margin = new Thickness(0, 2, 0, 0);
-            if (property.PropertyType != typeof(bool)) cell.Children.Add(new TextBlock { Text = field.Label, FontSize = 12, Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("SecondaryBrush"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (property.PropertyType != typeof(bool)) cell.Children.Add(new TextBlock { Text = field.Label, FontSize = 12, Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("SecondaryBrush"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = field.Label });
             cell.Children.Add(editor);
             AutomationProperties.SetAutomationId(editor, property.Name); AutomationProperties.SetName(editor, field.Label);
             editors.GetOrCreateValue(options)[property.Name] = editor;

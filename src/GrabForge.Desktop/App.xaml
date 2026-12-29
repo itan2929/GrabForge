@@ -9,7 +9,9 @@
     <SolidColorBrush x:Key="LineBrush" Color="#353539"/>
     <SolidColorBrush x:Key="TextBrush" Color="#EEEEF0"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="#ACACB4"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#91919B"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#A0A0AA"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#8BC4AA"/>
+    <SolidColorBrush x:Key="ErrorBrush" Color="#EA9999"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#B8ADF0"/>
     <SolidColorBrush x:Key="SelectionBrush" Color="#33303E"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#49435E"/>
@@ -102,6 +104,22 @@
       </Grid></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="HeaderTabs" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><StackPanel Orientation="Horizontal" IsItemsHost="True" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="FlatTabs" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+        <Grid KeyboardNavigation.TabNavigation="Local">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+          <StackPanel Orientation="Horizontal" IsItemsHost="True" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+          <ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" KeyboardNavigation.TabNavigation="Local"/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="4"/><Setter Property="Foreground" Value="{StaticResource AccentBrush}"/><Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
+        <Grid><Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
+          <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/></Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style TargetType="TabItem"><Setter Property="Padding" Value="12,6"/><Setter Property="Margin" Value="0,0,4,0"/><Setter Property="Foreground" Value="{StaticResource SecondaryBrush}"/><Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="TabBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></Border><ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="{StaticResource RaisedBrush}"/></Trigger>

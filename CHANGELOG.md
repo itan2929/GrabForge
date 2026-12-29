@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4 — 2026-12-30
+
+- Refine the graphite interface with clearer actions, spacing, format selection and empty states.
+- Show current audio effect settings and selected simple presets, with less nested panel chrome.
+- Show localized queue states, progress bars and context-sensitive controls; keep job errors in the selected job's log.
+- Separate preset application from saving current settings, and pair tool version/status with its update action.
+
 ## 0.3.3 — 2026-12-23
 
 - Fix tool setup and update checks when FFmpeg uses a build-numbered Windows x64 archive.

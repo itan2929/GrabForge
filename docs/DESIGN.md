@@ -10,6 +10,8 @@
 
 ## Audit and changes
 
+The v0.3.4 refinement uses the existing graphite palette, Windows UI typography and editing workflow. Review of the native application with unslop, impeccable and frontend-design identified repeated panel borders, equal-weight actions, uninformative empty queues and separate tool status/action lists. Selected stream quality now appears in its table heading, audio effect presets reflect actual parameter values, and queue rows show localized lifecycle states and measured progress. The tools page pairs each installed version with its action. Preset application and saving current settings are separate groups. The compact window remains the design baseline.
+
 The v0.2.2 screen mixed white system combo boxes with dark inputs, blue panels, violet tabs, and dense table borders. Labels used several unrelated blue-grey colors. Navigation and controls had inconsistent spacing, and empty format lists had no context.
 
 The interface now uses one neutral ramp and three text roles. The main action is off-white with dark text. Selection, pointer hover and keyboard focus have separate treatments. Native combo boxes, checkboxes, table headers and scrollbars share the same theme; dropdown menus retain keyboard navigation. Navigation uses one built-in Windows icon family. No runtime font or web dependency is added.

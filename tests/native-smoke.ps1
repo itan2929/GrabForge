@@ -99,7 +99,7 @@ $null = Call-Cua 'set_window_frame' @{x=$bounds.x;y=$bounds.y;width=$bounds.widt
 $null = Observe
 $null = Click-Id 'AddQueue'
 $null = Act 'click' 'ListItem "キュー・履歴".*actions'
-$tree = Wait-Text 'Complete'
-Require ($tree -match 'Complete') 'download and audio processing through native UI'
+$tree = Wait-Text '100%'
+Require ($tree -match '完了' -and $tree -match '100%') 'download and audio processing through native UI'
 $null = Observe 'queue'
 Write-Output "Screenshots: $OutputDirectory"

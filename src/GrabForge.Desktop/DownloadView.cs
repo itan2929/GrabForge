@@ -29,22 +29,34 @@ public partial class MainWindow
         foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
             DownloadPage.RowDefinitions.Add(new() { Height = height });
 
-        urls = new TextBox { AcceptsReturn = true, Height = 48, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            ToolTip = "URL · 複数は改行", Tag = "URLを貼り付け · 複数は改行", Margin = new Thickness(0, 0, 12, 12) };
+        urls = new TextBox { AcceptsReturn = true, Height = 40, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            ToolTip = "複数のURLは改行で区切ります", Tag = "URLを貼り付け", Margin = new Thickness(0, 0, 12, 12) };
         AutomationProperties.SetAutomationId(urls, "Urls"); AutomationProperties.SetName(urls, "URL");
         var urlBar = new DockPanel();
         var analyze = AsyncButton("解析", async ct =>
         {
             await vm.AnalyzeAsync(Urls().FirstOrDefault() ?? throw new ArgumentException("URLを入力してください。"), ct);
-            RefreshFormats(); await RefreshPreviewAsync();
+            RefreshFormats(); UpdateDownloadActions(); await RefreshPreviewAsync();
         }, "Analyze");
         var add = AsyncButton("キューに追加", async _ =>
         {
             await vm.Queue.AddAsync(Urls(), vm.Options, vm.Media?.Title);
             await vm.SaveSettingsAsync(); RefreshQueue(); Status.Text = "追加しました";
         }, "AddQueue");
-        add.Style = (Style)FindResource("PrimaryButton");
-        var actions = Row(analyze, add, Button("中止", () => vm.Operation?.Cancel(), "CancelOperation"));
+        void UpdateActions()
+        {
+            var hasUrl = Urls().Length > 0;
+            analyze.IsEnabled = hasUrl;
+            add.IsEnabled = hasUrl;
+            analyze.Style = (Style)FindResource(vm.Media is null ? "PrimaryButton" : typeof(Button));
+            add.Style = (Style)FindResource(vm.Media is null ? typeof(Button) : "PrimaryButton");
+        }
+        UpdateDownloadActions = UpdateActions;
+        urls.TextChanged += (_, _) => UpdateActions();
+        UpdateActions();
+        var cancel = Button("中止", () => vm.Operation?.Cancel(), "CancelOperation");
+        cancel.SetBinding(IsEnabledProperty, new Binding(nameof(MainViewModel.Busy)) { Source = vm });
+        var actions = Row(analyze, add, cancel);
         DockPanel.SetDock(actions, Dock.Right); urlBar.Children.Add(actions); urlBar.Children.Add(urls);
         DownloadPage.Children.Add(urlBar);
 
@@ -73,7 +85,7 @@ public partial class MainWindow
         Grid FormatBody(ListView list, out TextBlock empty)
         {
             var body = new Grid(); body.Children.Add(list);
-            empty = Text("解析すると形式を表示します", 13); empty.Foreground = Palette("MutedBrush");
+            empty = Secondary("URLを解析して形式を選択", 13);
             empty.HorizontalAlignment = HorizontalAlignment.Center; empty.VerticalAlignment = VerticalAlignment.Center; empty.IsHitTestVisible = false;
             body.Children.Add(empty); return body;
         }
@@ -91,14 +103,16 @@ public partial class MainWindow
         info.Children.Add(Text("メタデータ・画像", 14));
         info.Children.Add(OptionEditor.Build(vm.Options, OptionEditor.Metadata, columns: 2));
         settings.Items.Add(Tab("付加情報", info, "MetadataTab"));
-        var advanced = new TabControl();
+        var advanced = new TabControl { Style = (Style)FindResource("FlatTabs") };
         advanced.Items.Add(Tab("接続", OptionEditor.Build(vm.Options, OptionEditor.Network, columns: 2), "NetworkTab"));
         advanced.Items.Add(Tab("取得", OptionEditor.Build(vm.Options, OptionEditor.Advanced.Take(6), columns: 2), "AcquisitionTab"));
         advanced.Items.Add(Tab("その他", OptionEditor.Build(vm.Options, OptionEditor.Advanced.Skip(6), columns: 2), "OtherTab"));
         settings.Items.Add(Tab("詳細", advanced, "AdvancedTab"));
-        var body = Columns(formatPanels, settings, 1, 1.12); Grid.SetRow(body, 3); DownloadPage.Children.Add(body);
+        var body = Columns(formatPanels, settings, 1, 1.08); Grid.SetRow(body, 3); DownloadPage.Children.Add(body);
         RefreshFormats(); UpdateModeVisibility();
     }
+
+    private Action UpdateDownloadActions = () => { };
 
     private UIElement OutputSettings()
     {
@@ -114,10 +128,11 @@ public partial class MainWindow
         folder.Children.Add(OptionEditor.Build(vm.Options, OptionEditor.Output.Take(1)));
         panel.Children.Add(folder);
         panel.Children.Add(OptionEditor.Build(vm.Options, OptionEditor.Output.Skip(1).Take(1), () => _ = RefreshPreviewAsync()));
-        preview = Text("—", 12); preview.Foreground = Palette("MutedBrush"); preview.Margin = new Thickness(0, 4, 0, 16);
+        preview = Secondary("解析後に保存名を表示"); preview.Margin = new Thickness(0, 4, 0, 12);
         preview.TextWrapping = TextWrapping.NoWrap; preview.TextTrimming = TextTrimming.CharacterEllipsis;
         AutomationProperties.SetAutomationId(preview, "FilenamePreview"); panel.Children.Add(preview);
         videoOutput = OptionEditor.Build(vm.Options, OptionEditor.Output.Skip(2).Take(1), () => _ = RefreshPreviewAsync(), columns: 2);
+        panel.Children.Add(Divider());
         panel.Children.Add(videoOutput);
         var audio = new StackPanel();
         var convert = new CheckBox { Content = "取得した音声を変換する", IsChecked = vm.Options.ConvertAudio };
@@ -167,9 +182,20 @@ public partial class MainWindow
         {
             if (list.SelectedItem is not MediaFormat format) return;
             if (video) vm.Options.VideoFormatId = format.Id; else vm.Options.AudioFormatId = format.Id;
+            UpdateFormatHeading(list, video);
             _ = RefreshPreviewAsync();
         };
         return list;
+    }
+
+    private void UpdateFormatHeading(ListView list, bool video)
+    {
+        var heading = video ? videoCount : audioCount;
+        if (heading is null) return;
+        heading.Text = list.SelectedItem is MediaFormat format
+            ? $"{format.Quality} / {format.Extension.ToUpperInvariant()}"
+            : $"{list.Items.Count} 形式";
+        heading.ToolTip = list.SelectedItem?.ToString();
     }
 
     private void RefreshFormats()
@@ -183,7 +209,10 @@ public partial class MainWindow
         if (media.Chapters.Count > 0) details.Add($"チャプター {media.Chapters.Count}");
         summary.Text = media.Title;
         mediaDetails.Text = string.Join(" · ", details);
+        mediaDetails.Visibility = details.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         summary.ToolTip = summary.Text;
+        thumbnail.Source = null;
+        thumbnail.Visibility = Visibility.Collapsed;
         if (Uri.TryCreate(media.Thumbnail, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http")
             try
             {
@@ -197,6 +226,8 @@ public partial class MainWindow
         videoEmpty.Text = videos.Items.Count == 0 ? "映像なし" : ""; audioEmpty.Text = audios.Items.Count == 0 ? "音声なし" : "";
         videos.SelectedItem = media.Formats.FirstOrDefault(f => f.Id == vm.Options.VideoFormatId);
         audios.SelectedItem = media.Formats.FirstOrDefault(f => f.Id == vm.Options.AudioFormatId);
+        UpdateFormatHeading(videos, true);
+        UpdateFormatHeading(audios, false);
     }
 
     private void UpdateModeVisibility()
@@ -219,7 +250,7 @@ public partial class MainWindow
         try
         {
             await Task.Delay(250, ct);
-            var name = vm.Media is null ? "—" : await vm.PreviewAsync(ct);
+            var name = vm.Media is null ? "解析後に保存名を表示" : await vm.PreviewAsync(ct);
             if (!ct.IsCancellationRequested) { preview.Text = name; preview.ToolTip = name; }
         }
         catch (OperationCanceledException) { }
@@ -231,26 +262,51 @@ public partial class MainWindow
         var title = compressor ? "コンプレッサー" : "正規化";
         var check = new CheckBox { Content = title, IsChecked = compressor ? vm.Options.Compressor : vm.Options.Normalize };
         AutomationProperties.SetAutomationId(check, compressor ? "Compressor" : "Normalize");
-        var tabs = new TabControl { IsEnabled = check.IsChecked == true, Padding = new Thickness(8) };
+        var tabs = new TabControl { IsEnabled = check.IsChecked == true, Padding = new Thickness(0),
+            BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        tabs.Style = (Style)FindResource("FlatTabs");
         AutomationProperties.SetAutomationId(tabs, compressor ? "CompressorTabs" : "NormalizeTabs");
         check.Checked += (_, _) => { if (compressor) vm.Options.Compressor = true; else vm.Options.Normalize = true; tabs.IsEnabled = true; };
         check.Unchecked += (_, _) => { if (compressor) vm.Options.Compressor = false; else vm.Options.Normalize = false; tabs.IsEnabled = false; };
         var simple = new StackPanel();
         var labels = compressor ? new[] { "弱め", "標準", "強め" } : new[] { "−20 LUFS", "−16 LUFS", "−14 LUFS" };
-        var selected = Text("", 12); selected.Foreground = Palette("SecondaryBrush");
+        var selected = Secondary("");
+        var presetButtons = new List<Button>();
+        void RefreshEffectSummary()
+        {
+            var o = vm.Options;
+            selected.Text = compressor
+                ? $"{o.ThresholdDb:0.#} dB / {o.Ratio:0.#}:1"
+                : $"{o.TargetLufs:0.#} LUFS / {o.TruePeakDb:0.#} dBTP";
+            for (var i = 0; i < presetButtons.Count; i++)
+            {
+                var matches = compressor
+                    ? o.ThresholdDb == new[] { -12d, -18.06, -24 }[i] && o.Ratio == new[] { 1.5, 2, 4 }[i] &&
+                      o.AttackMs == new[] { 30d, 20, 10 }[i] && o.ReleaseMs == new[] { 300d, 250, 200 }[i] &&
+                      o.MakeupDb == 0 && o.KneeDb == (i == 2 ? 6 : 9.03)
+                    : o.TargetLufs == new[] { -20d, -16, -14 }[i] && o.TruePeakDb == (i == 0 ? -2 : -1.5) && o.LoudnessRange == 50;
+                presetButtons[i].Background = Palette(matches ? "SelectionBrush" : "RaisedBrush");
+                presetButtons[i].BorderBrush = Palette(matches ? "AccentBrush" : "LineBrush");
+            }
+        }
         FrameworkElement Advanced()
         {
             var panel = new StackPanel();
-            panel.Children.Add(OptionEditor.Build(vm.Options, compressor ? OptionEditor.Compressor : OptionEditor.Normalize, () => selected.Text = "カスタム", compressor ? 2 : 1));
-            panel.Children.Add(Button("リセット", () => { ApplyEffectPreset(compressor, 1); ((TabItem)tabs.Items[1]).Content = Advanced(); selected.Text = ""; }, compressor ? "ResetCompressor" : "ResetNormalize"));
+            panel.Children.Add(OptionEditor.Build(vm.Options, compressor ? OptionEditor.Compressor : OptionEditor.Normalize, RefreshEffectSummary, compressor ? 2 : 1));
+            panel.Children.Add(Button("リセット", () => { ApplyEffectPreset(compressor, 1); ((TabItem)tabs.Items[1]).Content = Advanced(); RefreshEffectSummary(); }, compressor ? "ResetCompressor" : "ResetNormalize"));
             return panel;
         }
-        foreach (var (label, index) in labels.Select((label, index) => (label, index)))
-            simple.Children.Add(Button(label, () =>
-            {
-                ApplyEffectPreset(compressor, index); ((TabItem)tabs.Items[1]).Content = Advanced(); selected.Text = label;
-            }, (compressor ? "CompressorPreset" : "NormalizePreset") + index));
         simple.Children.Add(selected);
+        foreach (var (label, index) in labels.Select((label, index) => (label, index)))
+        {
+            var button = Button(label, () =>
+            {
+                ApplyEffectPreset(compressor, index); ((TabItem)tabs.Items[1]).Content = Advanced(); RefreshEffectSummary();
+            }, (compressor ? "CompressorPreset" : "NormalizePreset") + index);
+            presetButtons.Add(button);
+            simple.Children.Add(button);
+        }
+        RefreshEffectSummary();
         tabs.Items.Add(Tab("かんたん", simple, compressor ? "CompressorSimple" : "NormalizeSimple"));
         tabs.Items.Add(Tab("詳細", Advanced(), compressor ? "CompressorAdvanced" : "NormalizeAdvanced"));
         var body = new DockPanel(); DockPanel.SetDock(check, Dock.Top); body.Children.Add(check); body.Children.Add(tabs);

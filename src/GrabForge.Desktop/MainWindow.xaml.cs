@@ -84,13 +84,25 @@ public partial class MainWindow : Window
     private static Border Card(string title, UIElement content, TextBlock? count = null)
     {
         var panel = new DockPanel();
-        var heading = Text(title, 13); heading.FontWeight = FontWeights.Medium; heading.Margin = new Thickness(0, 0, 0, 8);
+        var heading = Text(title, 14); heading.FontWeight = FontWeights.Medium; heading.Margin = new Thickness(0, 0, 0, 8);
         var header = new DockPanel();
         if (count is not null) { DockPanel.SetDock(count, Dock.Right); header.Children.Add(count); }
         header.Children.Add(heading); DockPanel.SetDock(header, Dock.Top); panel.Children.Add(header); panel.Children.Add(content);
-        return new Border { Child = panel, CornerRadius = new CornerRadius(12), Padding = new Thickness(12),
+        return new Border { Child = panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12),
             Background = Palette("SurfaceBrush"), BorderBrush = Palette("LineBrush"), BorderThickness = new Thickness(1) };
     }
+
+    private static TextBlock Secondary(string value, double size = 12)
+    {
+        var text = Text(value, size);
+        text.Foreground = Palette("SecondaryBrush");
+        return text;
+    }
+
+    private static Border Divider() => new()
+    {
+        Height = 1, Background = Palette("LineBrush"), Margin = new Thickness(0, 12, 0, 12)
+    };
 
     private static Grid Columns(UIElement left, UIElement right, double leftWeight = 1, double rightWeight = 1)
     {

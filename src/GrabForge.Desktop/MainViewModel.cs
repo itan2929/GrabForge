@@ -16,7 +16,8 @@ public sealed class MainViewModel : Observable, IAsyncDisposable
     public List<Preset> Presets { get; private set; }
     public DownloadOptions Options { get; private set; }
     public MediaInfo? Media { get; private set; }
-    public bool Busy { get; private set; }
+    private bool busy;
+    public bool Busy { get => busy; private set => Set(ref busy, value); }
     public CancellationTokenSource? Operation { get; private set; }
     private TaskCompletionSource? operationFinished;
     private bool shuttingDown;
