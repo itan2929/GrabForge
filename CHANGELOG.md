@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5 — 2026-12-30
+
+- Replace fresh-install presets with MP4 up to 1080p (M4A preferred) and MP3 44.1 kHz CBR 320 kbps, both normalized to -14 LUFS.
+- Use reusable format selectors in the new presets and retain previously saved preset files.
+
 ## 0.3.4 — 2026-12-30
 
 - Refine the graphite interface with clearer actions, spacing, format selection and empty states.

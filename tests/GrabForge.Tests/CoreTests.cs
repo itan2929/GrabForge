@@ -92,6 +92,47 @@ public sealed class CoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => Arguments.Split("-- https://another.example"));
         Assert.Contains("$(not-executed)", Arguments.Split("--output '$(not-executed)'"));
     }
+    [Fact] public void FreshStoreHasExactlyTheRequestedPresets()
+    {
+        var presets = new PortableStore(root).LoadPresets();
+        Assert.Collection(presets,
+            video =>
+            {
+                Assert.Equal("MP4 1080p, m4a, -14LUFS", video.Name);
+                Assert.Equal(DownloadMode.VideoAudio, video.Options.Mode);
+                Assert.Equal("mp4", video.Options.VideoContainer);
+                Assert.Contains("[height<=1080]", video.Options.VideoFormatId);
+                Assert.StartsWith("(bestaudio[ext=m4a]", video.Options.AudioFormatId);
+                Assert.False(video.Options.ConvertAudio);
+            },
+            audio =>
+            {
+                Assert.Equal("MP3 44100hz cbr320kbps, -14LUFS", audio.Name);
+                Assert.Equal(DownloadMode.Audio, audio.Options.Mode);
+                Assert.True(audio.Options.ConvertAudio);
+                Assert.Equal("mp3", audio.Options.AudioFormat);
+                Assert.Equal("44100", audio.Options.SampleRate);
+                Assert.Equal("cbr", audio.Options.BitrateMode);
+                Assert.Equal(320, audio.Options.BitrateKbps);
+                Assert.Equal(presets[0].Options.AudioFormatId, audio.Options.AudioFormatId);
+            });
+        Assert.All(presets, p =>
+        {
+            Assert.True(p.Options.Normalize);
+            Assert.False(p.Options.Compressor);
+            Assert.Equal(-14, p.Options.TargetLufs);
+            Assert.Equal(-1.5, p.Options.TruePeakDb);
+            Assert.Equal(50, p.Options.LoudnessRange);
+        });
+    }
+
+    [Fact] public async Task ExplicitlyEmptyPresetListStaysEmpty()
+    {
+        var store = new PortableStore(root);
+        await store.SaveAsync("presets.json", Array.Empty<Preset>());
+        Assert.Empty(store.LoadPresets());
+    }
+
     [Fact] public async Task PresetsRoundTripAllOptionsAndRejectFutureSchema()
     {
         var store = new PortableStore(root); var o = new DownloadOptions { Compressor = true, Normalize = true, Ratio = 4, TargetLufs = -14, SampleRate = "48000", PlaylistItems = "2-4", ExtraArguments = "--no-mtime" };
